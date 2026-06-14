@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "micropattern"
+version = "0.1.0"
+description = "Group binary micropattern designs by visual similarity using DINOv2 embeddings"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "scikit-learn>=1.4",
+    "matplotlib>=3.8",
+    "torch>=2.2",
+    "transformers>=4.40",
+    "umap-learn>=0.5.6",
+    "opencv-python>=4.9",
+    "tifffile>=2024.1",
+    "pillow>=10.0",
+]
+
+# Flat src/ layout: the scripts are importable as the `micropattern` package,
+# and still runnable directly (e.g. `python src/embed_dinov2.py`).
+[tool.setuptools]
+packages = ["micropattern"]
+package-dir = { "micropattern" = "src" }

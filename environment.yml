@@ -1,0 +1,12 @@
+# Reproduce the analysis environment:  conda env create -f environment.yml
+# This installs the project (and its dependencies from pyproject.toml) editable.
+# Note: pip installs the CPU build of PyTorch by default. For GPU, install a
+# CUDA build per https://pytorch.org (the working lab env uses torch 2.4 + cu124).
+name: micropattern
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -e .

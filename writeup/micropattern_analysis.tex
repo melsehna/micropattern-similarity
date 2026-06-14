@@ -1,0 +1,68 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\graphicspath{{../figures/}}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{codebg}{gray}{0.95}
+\newcommand{\btn}[1]{\colorbox{codebg}{\texttt{#1}}}
+\setlength{\parskip}{0.6em}
+
+\title{\vspace{-1.5em}Grouping the micropattern library by visual similarity using self-supervised learning (DINOv2)\\[0.2em]
+\large What I did, what the plots mean, and how to explore them}
+\author{Seh Na Mellick, Drew Bridges}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-1.0em}
+
+The goal was to take the 355 binary micropattern designs and sort them into groups of similar designs automatically and without me deciding the categories by hand. The approach, end to end, was: turn each image into a numerical ``barcode'' with a pretrained vision model, then use those barcodes to (a) map the whole library onto a single 2-D plane and (b) cluster the patterns into related families. The pipeline was
+images $\rightarrow$ embeddings (barcodes) $\rightarrow$ compression
+\& 2-D map $\rightarrow$ clustering \& plots. The rest of this note walks
+through each step and what it tells us, and then explains the interactive viewer.
+
+\paragraph{Data and preprocessing.}
+The inputs are 355 black-and-white TIFFs, each $2000\times2000$\,px drawn to the same $200\times200\,\mu$m field, so every design is at the same physical scale and is directly comparable to the others. Before the model sees them I resize each $2000\times2000$ image down to $518\times518$ pixels, a multiple of the model's $14$-pixel patch size, using area-averaging (anti-aliased) interpolation, so the fine line spacings are preserved rather than aliased into noise. The single grayscale channel is then duplicated into three (RGB) channels, and pixel intensities are normalised with the standard ImageNet channel means
+$(0.485, 0.456, 0.406)$ and standard deviations $(0.229, 0.224, 0.225)$ the network was trained with. No design information is added or removed at this stage; this is just formatting the images to match what the model expects.
+
+\paragraph{Embedding extraction.}
+Each image is then passed once through DINOv2-base (a ViT-B/14 vision transformer, $\sim$86M parameters) from Meta AI, using the publicly released pretrained weights kept frozen. This basically means that the network runs in pure inference mode with no gradients, no fine-tuning, and no training on our images. Because our $518\times518$ input is larger than the model's native $224\times224$, the positional embeddings are interpolated to the larger grid. For every image, the model returns a single 768-dimensional vector (basically I take the class (\texttt{CLS}) token from the final layer) which then serves as the image's embedding, or as we like to call ``barcode'', which describes what the model sees in the image. The useful property is that the model places visually similar images close together in this 768-dimensional space and dissimilar ones far apart, so the geometry of these vectors is itself a similarity measure; i.e., the closer two barcodes, the more similar the two patterns should look. (Distances are compared with cosine similarity.) DINOv2 is self-supervised, meaning it learned these features from raw images with no labels, which is why it transfers well to an unusual image type like binary line-art without any retraining or fine-tuning.
+
+\paragraph{A quick sanity check.}
+Before doing anything fancier, I verified that the embeddings behave sensibly. So for each pattern, I looked up it's 5 nearest neighbours in the 768-dimensional space (scroll through \texttt{nn\_all.pdf} to see those results). By visual inspection, when I query every pattern against the whole library to find the 5 most similar patterns based on the distance between their embeddings, the results are indeed visually similar. This is a pretty good internal validation that the model's notion of similarity matches our human intuition of visual similarity. That gave confidence to build the maps and clusters on top of these embeddings.
+
+\paragraph{Compressing and mapping the library (the UMAP plot).}
+Turns out, 768 numbers per image is way more than needed for the DINOv2 model to tell that they're different. A principal-component analysis (PCA) on the (length-normalised) barcodes shows that the first 10 / 25 / 50 components already account for 84\% / 94\% / 98\% of the variation, respectively, across the full set of micropatterns, so most of the redundancy can be dropped by using the PCs instead of the full 768-dimensional embeddings. To actually visualize the library, I projected the barcodes down to two dimensions with UMAP (cosine distance, \texttt{n\_neighbors}=15, \texttt{min\_dist}=0.1), in order to lay the patterns out on a flat map while trying to keep similar ones near to each other (Figure~1). Each dot is one pattern, so reading the UMAP plot, you can see that different families of patterns occupy coherent neighbourhoods and a few visually extreme designs sit off on their own.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\textwidth]{umap_clusters.png}
+\caption{\textbf{The micropattern library as a 2-D map (UMAP).} Every dot is one micropattern; dots that are close have similar fingerprints. Colour marks the ten groups found by the clustering described below.}
+\end{figure}
+
+\paragraph{Grouping the patterns (the heatmap).}
+To turn ``nearby on the UMAP'' into explicit groupings, I clustered the barcodes with Ward's hierarchical clustering (Euclidean distance on the top 25 principal components) and cut the resulting tree into ten clusters. The grouping is stable to this choice: the 10-, 25- and 50-component solutions agree closely (adjusted Rand index $\approx 0.67$--$0.72$). One clarification worth making: the clustering is done on the full numerical barcodes, not on the flattened 2-D UMAP projection. I did this because UMAP is optimized for preserving local structure and being good for visualization, which is why a point can occasionally sit visually between two colored groups. However, in this case, we need an analytical way of determining the clusters using all dimensions by which they could differ from each other. Figure~2 shows this as a heatmap: each row is a pattern, rows are stacked in the order of the tree (dendrogram) on the left, which uses hierarchical clustering based on Ward's distance to place more similar barcodes together. The colored strip on the left marks the ten clusters, and the grid to the right is each pattern's barcode (compressed to its leading principal components). Each cluster reads as a horizontal band with its own color ``barcode'' across the columns, based on the values of each of its PCs (which are themselves combinations of the original 768 features).
+
+\paragraph{Exploring it interactively.}
+The two figures above are fixed snapshots, but the same data is fully explorable in \texttt{micropatterns\_interactive.html}. Just download the file, double-click it when it shows up in your filesystem, and it will automatically open in your web browser. No internet or software installation needed;
+every pattern image is embedded in the file, so it works offline and (hopefully) will survive being emailed. There are two tabs at the top switch the view:
+\begin{itemize}[nosep]
+  \item \btn{UMAP}: the map from Figure~1. \emph{Hover} a dot to pop up that pattern's picture, number and cluster; \emph{scroll} to zoom, \emph{drag} to pan, \emph{double-click} to reset. The \btn{Show images} button replaces the dots with the actual pattern thumbnails (outlined in their cluster colour), so you can see the designs arranged in space.
+  \item \btn{Heatmap}: the clustermap from Figure~2, with the tree on the left. \emph{Hover} any cell to see the pattern picture, number, cluster and value. The \btn{PCs:} \btn{10}/\btn{25}/\btn{50} and \btn{scaling:} \btn{z-score}/\btn{max-abs} buttons change how much of the fingerprint is shown and how the colours are scaled; \emph{shift\,+\,scroll} zooms the rows.
+\end{itemize}
+
+
+\begin{figure}[p]
+\centering
+\includegraphics[height=0.9\textheight]{heatmap_doc.png}
+\caption{\textbf{How the patterns cluster.} Rows are the 355 patterns ordered by the tree on the left, with their image numbers along the right edge; the colour strip marks the ten clusters; columns are the compressed barcode values. Horizontal bands are clusters.}
+\end{figure}
+
+
+
+
+\end{document}

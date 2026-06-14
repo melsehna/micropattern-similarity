@@ -1,0 +1,20 @@
+# ignore all markdown except README.md
+*.md
+!README.md
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Python
+__pycache__/
+*.pyc
+
+# packaging
+*.egg-info/
+build/
+dist/
