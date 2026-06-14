@@ -1,4 +1,4 @@
-# Micropattern similarity
+# Self-supervised micropattern similarity using DINOv2 vision transformer
 
 Grouping a library of 355 binary micropattern designs (masks for microfluidic devices that grow bacteria/biofilms in different spatial arrangements) by visual and structural similarity. Each pattern is embedded with Meta's DINOv2 vision transformer, and the embeddings are then reduced, mapped with UMAP, and clustered.
 
